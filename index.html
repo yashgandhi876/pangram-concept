@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pangram Result Reader: read an AI detection result fairly (unofficial)</title>
+<meta name="description" content="Turn a Pangram result, the word count and the type of writing into the published false positive rate that applies, how many false flags to expect across a class or a term, and a fair next step with a ready-to-send note.">
+<link rel="canonical" href="https://yashgandhi876.github.io/pangram-concept/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Pangram Result Reader (unofficial)">
+<meta property="og:description" content="What a Pangram label means for this text, which published false positive rate applies, what to expect across a whole term, and a fair next step.">
+<meta property="og:url" content="https://yashgandhi876.github.io/pangram-concept/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Pangram Result Reader (unofficial)">
+<meta name="twitter:description" content="Read an AI detection result fairly: the applicable false positive rate, expected false flags across a term, and a fair next step.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f7f7f5;--card:#ffffff;--ink:#16181d;--muted:#555b66;--dim:#7d8490;--line:#e3e4e8;--line2:#eef0f3;
+  --accent:#3a4fd6;--accent-soft:#eceffd;
+  --human:#1f7a52;--human-soft:#e3f3ea;--assist:#8a6a00;--assist-soft:#fbf2d4;--mixed:#b4570e;--mixed-soft:#fde9d9;--ai:#b3261e;--ai-soft:#fbe3e1;
+  --sans:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--serif:"Source Serif 4",Georgia,serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+  --r:14px;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:var(--accent)}
+.banner{background:var(--ink);color:#f2f3f7;font:500 12.5px/1.35 var(--sans);text-align:center;padding:8px 14px}
+.wrap{max-width:1160px;margin:0 auto;padding:0 20px}
+header.top{padding:34px 0 18px}
+.kicker{font:500 12px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+h1{font:700 clamp(28px,4.2vw,44px)/1.08 var(--serif);letter-spacing:-.015em;margin:10px 0 12px}
+.lede{color:var(--muted);font-size:16.5px;max-width:46em;margin:0}
+.grid{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:22px;align-items:start;padding:18px 0 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 1px 2px rgba(16,24,40,.04),0 8px 28px rgba(16,24,40,.05)}
+.inputs{padding:20px;position:sticky;top:14px}
+.inputs h2,.out h2{font:600 13px var(--sans);text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin:0 0 14px}
+.field{margin:0 0 16px}
+.field>label,.field>.lab{display:block;font-weight:600;font-size:13.5px;margin:0 0 6px}
+.hint{display:block;font-size:12.5px;color:var(--dim);margin-top:5px}
+input[type=number],input[type=text],select{width:100%;font:15px var(--sans);color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;transition:border-color .15s,box-shadow .15s}
+input:focus-visible,select:focus-visible,button:focus-visible,.seg input:focus-visible+span{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+input[aria-invalid=true]{border-color:var(--ai);box-shadow:0 0 0 3px var(--ai-soft)}
+.err{color:var(--ai);font-size:12.5px;margin-top:5px;min-height:0}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.seg{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.seg label{position:relative;cursor:pointer}
+.seg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.seg span{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:9px 10px;font-size:13.5px;font-weight:500;background:#fff;transition:background .15s,border-color .15s}
+.seg span i{width:9px;height:9px;border-radius:50%;flex:none}
+.seg input:checked+span{border-color:var(--ink);background:var(--line2)}
+.seg.ctx{grid-template-columns:1fr}
+.checks label{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;margin:0 0 7px;cursor:pointer}
+.checks input{margin-top:3px;accent-color:var(--accent)}
+details.more{border-top:1px solid var(--line2);padding-top:12px;margin-top:4px}
+details.more summary{cursor:pointer;font-weight:600;font-size:13.5px;color:var(--muted)}
+.out{display:flex;flex-direction:column;gap:18px;min-width:0}
+.panel{padding:20px}
+.verdict{display:flex;gap:16px;align-items:flex-start}
+.pill{display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:5px 12px;font-weight:600;font-size:13px;white-space:nowrap}
+.pill.human{background:var(--human-soft);color:var(--human)}.pill.assist{background:var(--assist-soft);color:var(--assist)}
+.pill.mixed{background:var(--mixed-soft);color:var(--mixed)}.pill.ai{background:var(--ai-soft);color:var(--ai)}
+.verdict h3{font:700 22px/1.2 var(--serif);margin:8px 0 6px}
+.verdict p{margin:0;color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:4px}
+.stat{border:1px solid var(--line);border-radius:12px;padding:14px;background:#fff;min-width:0}
+.stat b{display:block;font:700 26px/1.1 var(--serif);letter-spacing:-.01em;overflow-wrap:anywhere}
+.stat span{display:block;font-size:12.5px;color:var(--muted);margin-top:5px}
+.stat small{display:block;font-size:11.5px;color:var(--dim);margin-top:6px;font-family:var(--mono)}
+.note{border-radius:12px;padding:12px 14px;font-size:14px;margin-top:14px}
+.note.warn{background:var(--mixed-soft);color:#6b3408}
+.note.stop{background:var(--ai-soft);color:#6e1712}
+.note.ok{background:var(--human-soft);color:#0f4a31}
+.note.info{background:var(--accent-soft);color:#1f2a7a}
+.note ul{margin:6px 0 0;padding-left:18px}
+.bar{height:10px;border-radius:999px;background:var(--line2);overflow:hidden;margin:12px 0 6px}
+.bar>div{height:100%;background:var(--accent);width:0;transition:width .5s ease}
+.barlab{display:flex;justify-content:space-between;font-size:12px;color:var(--dim)}
+ol.steps{list-style:none;counter-reset:s;margin:0;padding:0}
+ol.steps li{counter-increment:s;position:relative;padding:0 0 14px 40px}
+ol.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:27px;height:27px;border-radius:50%;background:var(--ink);color:#fff;font:600 13px/27px var(--sans);text-align:center}
+ol.steps li b{display:block}
+ol.steps li span{color:var(--muted);font-size:14px}
+.src{font-size:11.5px;color:var(--dim);margin-top:2px;font-family:var(--mono)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.tabs button{font:600 13px var(--sans);border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:999px;padding:7px 13px;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+pre.msg{white-space:pre-wrap;word-wrap:break-word;background:#fbfbfa;border:1px solid var(--line);border-radius:12px;padding:14px;font:13.5px/1.6 var(--mono);margin:0;max-height:360px;overflow:auto}
+.copyrow{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
+.btn{font:600 14px var(--sans);border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:10px;padding:9px 16px;cursor:pointer;transition:transform .12s,opacity .12s}
+.btn:hover{transform:translateY(-1px)}
+.btn:active{transform:none}
+.status{font-size:13px;color:var(--human)}
+table.ref{width:100%;border-collapse:collapse;font-size:13.5px}
+table.ref th,table.ref td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line2)}
+table.ref th{font-size:12px;color:var(--dim);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+table.ref td.n{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+table.ref tr.hit td{background:var(--accent-soft)}
+.tablewrap{overflow-x:auto}
+.ind{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ind div{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#fff;font-size:14px}
+.ind b{display:block;margin-bottom:3px}
+footer{border-top:1px solid var(--line);padding:22px 0 40px;font-size:12.5px;color:var(--muted)}
+footer ol{padding-left:18px;margin:8px 0 0}
+footer li{margin:0 0 6px;overflow-wrap:anywhere}
+.fade{animation:fade .35s ease}
+@keyframes fade{from{opacity:.35;transform:translateY(3px)}to{opacity:1;transform:none}}
+@media (max-width:900px){.grid{grid-template-columns:1fr}.inputs{position:static}}
+@media (max-width:560px){.stats{grid-template-columns:1fr}.ind{grid-template-columns:1fr}.verdict{flex-direction:column;gap:4px}.wrap{padding:0 14px}.panel,.inputs{padding:16px}.row2{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="banner" role="note">Unofficial tool by Yash Gandhi. Not affiliated with or endorsed by Pangram Labs.</div>
+
+<header class="top wrap">
+  <div class="kicker">Pangram Result Reader</div>
+  <h1>Got a Pangram result? Read it fairly before you act on it.</h1>
+  <p class="lede">Enter the label, the word count and the kind of writing. You get Pangram's own published false positive rate for that case, how many false flags to expect across a whole class or term, and a fair next step with a note you can send. Nothing you type leaves this page, and this tool does not detect AI itself.</p>
+</header>
+
+<main class="wrap grid">
+  <form class="card inputs" id="form" novalidate aria-label="Your Pangram result">
+    <h2>Your result</h2>
+
+    <fieldset class="field" style="border:0;padding:0;margin:0 0 16px">
+      <legend class="lab" style="font-weight:600;font-size:13.5px;margin:0 0 6px;padding:0">Label Pangram gave the text</legend>
+      <div class="seg" id="labelSeg">
+        <label><input type="radio" name="label" value="human"><span><i style="background:var(--human)"></i>Human</span></label>
+        <label><input type="radio" name="label" value="assist"><span><i style="background:var(--assist)"></i>AI-Assisted</span></label>
+        <label><input type="radio" name="label" value="mixed"><span><i style="background:var(--mixed)"></i>Mixed</span></label>
+        <label><input type="radio" name="label" value="ai" checked><span><i style="background:var(--ai)"></i>AI-Generated</span></label>
+      </div>
+    </fieldset>
+
+    <div class="row2">
+      <div class="field">
+        <label for="words">Word count</label>
+        <input id="words" type="number" inputmode="numeric" min="1" max="200000" step="1" value="650" aria-describedby="wordsHint wordsErr">
+        <span class="hint" id="wordsHint">Of the text you scanned</span>
+        <div class="err" id="wordsErr" role="alert"></div>
+      </div>
+      <div class="field">
+        <label for="docs">Texts you check per term</label>
+        <input id="docs" type="number" inputmode="numeric" min="1" max="10000000" step="1" value="240" aria-describedby="docsHint docsErr">
+        <span class="hint" id="docsHint">e.g. 30 students x 8 essays</span>
+        <div class="err" id="docsErr" role="alert"></div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="domain">Kind of writing</label>
+      <select id="domain" aria-describedby="domainHint"></select>
+      <span class="hint" id="domainHint">Pick the closest match from Pangram's published benchmark domains</span>
+    </div>
+
+    <fieldset class="field" style="border:0;padding:0;margin:0 0 16px">
+      <legend class="lab" style="font-weight:600;font-size:13.5px;margin:0 0 6px;padding:0">Where you are using it</legend>
+      <div class="seg ctx" id="ctxSeg">
+        <label><input type="radio" name="ctx" value="class" checked><span>Classroom or school</span></label>
+        <label><input type="radio" name="ctx" value="publish"><span>Publishing or editorial</span></label>
+        <label><input type="radio" name="ctx" value="platform"><span>Platform or trust and safety review</span></label>
+      </div>
+    </fieldset>
+
+    <div class="field checks">
+      <span class="lab">Does the scanned text include any of these?</span>
+      <label><input type="checkbox" name="scope" value="code">Code, markup or Markdown</label>
+      <label><input type="checkbox" name="scope" value="translation">Machine translation (e.g. Google Translate)</label>
+      <label><input type="checkbox" name="scope" value="matter">Title page, contents, references or index</label>
+      <label><input type="checkbox" name="scope" value="figures">Tables, figure text or maths notation</label>
+    </div>
+
+    <details class="more">
+      <summary>Names for the draft note (optional)</summary>
+      <div class="field" style="margin-top:12px">
+        <label for="person">Writer's name</label>
+        <input id="person" type="text" value="Sam" autocomplete="off" maxlength="60">
+      </div>
+      <div class="field">
+        <label for="work">Title of the piece</label>
+        <input id="work" type="text" value="your Unit 3 essay" autocomplete="off" maxlength="80">
+      </div>
+      <div class="field" style="margin-bottom:0">
+        <label for="me">Your name</label>
+        <input id="me" type="text" value="Ms. Rivera" autocomplete="off" maxlength="60">
+      </div>
+    </details>
+  </form>
+
+  <div class="out" aria-live="polite">
+    <section class="card panel" aria-labelledby="vTitle">
+      <h2>What this result means</h2>
+      <div class="verdict">
+        <div><span class="pill" id="vPill"></span></div>
+        <div>
+          <h3 id="vTitle"></h3>
+          <p id="vBody"></p>
+          <div class="src" id="vSrc"></div>
+        </div>
+      </div>
+      <div id="scopeNote"></div>
+    </section>
+
+    <section class="card panel" aria-labelledby="rTitle">
+      <h2 id="rTitle">How often Pangram is wrong in a case like this</h2>
+      <div class="stats">
+        <div class="stat"><b id="sRate">-</b><span>Published false positive rate that applies</span><small id="sBasis"></small></div>
+        <div class="stat"><b id="sExp">-</b><span id="sExpLab">Human texts expected to be falsely flagged per term</span><small id="sExpSub"></small></div>
+        <div class="stat"><b id="sAny">-</b><span>Chance of at least one false flag this term</span><small id="sAnySub"></small></div>
+      </div>
+      <div class="bar" aria-hidden="true"><div id="anyBar"></div></div>
+      <div class="barlab" aria-hidden="true"><span>0%</span><span>Chance of at least one false flag</span><span>100%</span></div>
+      <div id="rateNote"></div>
+    </section>
+
+    <section class="card panel" aria-labelledby="nTitle">
+      <h2 id="nTitle">Fair next steps</h2>
+      <ol class="steps" id="steps"></ol>
+      <div class="src" id="stepsSrc"></div>
+    </section>
+
+    <section class="card panel" aria-labelledby="mTitle">
+      <h2 id="mTitle">Ready-to-use text</h2>
+      <div class="tabs" role="tablist" aria-label="Text to copy">
+        <button type="button" role="tab" id="tabMsg" aria-selected="true" aria-controls="outText">Note to the writer</button>
+        <button type="button" role="tab" id="tabRec" aria-selected="false" aria-controls="outText">Record for your file</button>
+      </div>
+      <pre class="msg" id="outText" role="tabpanel" tabindex="0"></pre>
+      <div class="copyrow">
+        <span class="status" id="copyStatus" role="status"></span>
+        <button class="btn" type="button" id="copyBtn">Copy text</button>
+      </div>
+    </section>
+
+    <section class="card panel" aria-labelledby="tTitle">
+      <h2 id="tTitle">Pangram's published false positive rates</h2>
+      <div class="tablewrap">
+        <table class="ref" id="refTable">
+          <thead><tr><th scope="col">Benchmark</th><th scope="col">Human texts tested</th><th scope="col">False positive rate</th><th scope="col">About 1 in</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="src" style="margin-top:10px">Pangram 4.1 benchmarks, from "Is Pangram accurate?" (Oct 16, 2026). Where 0 false positives were observed, the 1 in column shows a rule of three bound: with 0 errors in n texts, the true rate is very likely under 3/n.</p>
+    </section>
+
+    <section class="card panel" aria-labelledby="iTitle">
+      <h2 id="iTitle">Independent check</h2>
+      <div class="ind">
+        <div><b>University of Chicago Booth study</b>Jabarian and Imas tested about 2,000 human passages across six kinds of writing. Pangram had essentially zero false positives across most thresholds and missed 2% to 4% of AI text. All tested tools lost accuracy on passages under 50 words.<div class="src">Chicago Booth Review, Dec 2, 2025</div></div>
+        <div><b>Set your limit first</b>The same researchers suggest a "policy cap": decide the highest rate of false accusations you can accept, then check the detector stays under it. The middle card above is that check for your volume.<div class="src">Chicago Booth Review, Feb 26, 2026</div></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="wrap">
+  <p><b>How the numbers work.</b> The applicable rate is the higher of Pangram's published rate for the word count band and for the kind of writing, so the estimate leans cautious. For texts of 500 words or more Pangram publishes no separate band, so the 250 to 499 band is used for length. Expected false flags = texts per term x rate. Chance of at least one = 1 - (1 - rate)^texts, which assumes each text is an independent chance of error (an illustrative simplification). These figures describe human text wrongly labelled AI; a Human label is not proof either, since Pangram also publishes miss rates.</p>
+  <p><b>Sources</b> (read Dec 10 to 11, 2026)</p>
+  <ol>
+    <li>Pangram, "Is Pangram accurate?" (Oct 16, 2026): https://www.pangram.com/blog/is-pangram-accurate</li>
+    <li>Max Spero, Pangram, "What happens when an AI detector makes a mistake?" (May 15, 2025): https://www.pangram.com/blog/what-happens-when-an-ai-detector-makes-a-mistake</li>
+    <li>Bradley Emi, Pangram, "All about false positives in AI detectors" (Sep 15, 2025): https://pangram.com/blog/all-about-false-positives-in-ai-detectors</li>
+    <li>Pangram API docs, AI detection response fields (labels, confidence): https://docs.pangram.com/api-reference/ai-detection</li>
+    <li>Chicago Booth Review, "Do AI Detectors Work Well Enough to Trust?" (Dec 2, 2025): https://www.chicagobooth.edu/review/2025/december/do-ai-detectors-work-well-enough-trust</li>
+    <li>Chicago Booth Review, "How institutions can avoid making false claims of AI use" (Feb 26, 2026): https://www.chicagobooth.edu/review/how-institutions-can-avoid-making-false-claims-ai-use</li>
+  </ol>
+  <p>Built by Yash Gandhi as an unofficial helper. Not advice on any individual case; your institution's policy comes first.</p>
+</footer>
+
+<script id="logic">
+/* Pure logic: no DOM. Tested in node. */
+var PR = (function(){
+  // Pangram 4.1 false positive rate by domain, "Is Pangram accurate?" (Oct 16, 2026). rate is in percent.
+  var DOMAINS = [
+    {id:"general", name:"General prose (all benchmarks combined)", n:781981, rate:0.009, group:"overall"},
+    {id:"academic", name:"Academic writing (essays, papers)", n:62971, rate:0.019},
+    {id:"creative", name:"Creative writing", n:10495, rate:0.000},
+    {id:"reviews", name:"Product reviews (Amazon)", n:10425, rate:0.000},
+    {id:"news", name:"News", n:100199, rate:0.003},
+    {id:"biomed", name:"Biomedical research papers", n:65053, rate:0.002},
+    {id:"howto", name:"How-to articles", n:166194, rate:0.016},
+    {id:"docs", name:"Technical documentation (AWS docs)", n:11652, rate:0.017},
+    {id:"speeches", name:"Speeches", n:1058, rate:0.000},
+    {id:"poetry", name:"Poetry", n:12769, rate:0.078, outOfScope:true},
+    {id:"scripts", name:"Movie scripts", n:9989, rate:0.010},
+    {id:"recipes", name:"Recipes", n:22421, rate:0.049, outOfScope:true}
+  ];
+  // Short text table, same source. fpr and fnr in percent.
+  var BANDS = [
+    {min:50, max:99, fpr:0.02, fnr:1.29, label:"50 to 99 words"},
+    {min:100, max:249, fpr:0.009, fnr:0.41, label:"100 to 249 words"},
+    {min:250, max:499, fpr:0.004, fnr:0.21, label:"250 to 499 words"}
+  ];
+  var SCOPE = {
+    code:"Code, markup or Markdown",
+    translation:"Machine translation",
+    matter:"Front or back matter (title page, contents, references, index)",
+    figures:"Figure text, tables or maths notation"
+  };
+  function domain(id){ for (var i=0;i<DOMAINS.length;i++) if (DOMAINS[i].id===id) return DOMAINS[i]; return null; }
+  function band(words){
+    if (!(words>=50)) return {under:true};
+    for (var i=0;i<BANDS.length;i++) if (words>=BANDS[i].min && words<=BANDS[i].max) return BANDS[i];
+    var b = BANDS[BANDS.length-1];
+    return {min:500, max:Infinity, fpr:b.fpr, fnr:b.fnr, label:"500+ words (nearest published band: 250 to 499)", extrapolated:true};
+  }
+  function ruleOfThree(n){ return 300/n; } // percent
+  function validInt(v, min, max){
+    if (v===null || v===undefined || String(v).trim()==="") return "Enter a number.";
+    var x = Number(v);
+    if (!isFinite(x)) return "Enter a number.";
+    if (Math.floor(x)!==x) return "Use a whole number.";
+    if (x<min) return "Must be at least "+min.toLocaleString("en-US")+".";
+    if (x>max) return "Must be at most "+max.toLocaleString("en-US")+".";
+    return "";
+  }
+  // Which published rate applies: the higher of the length band and the domain.
+  function applicable(domainId, words){
+    var d = domain(domainId), b = band(words);
+    if (!d) throw new Error("unknown domain "+domainId);
+    if (b.under) return {rate:null, band:b, domain:d, basis:"none"};
+    var useDomain = d.rate > b.fpr;
+    return {rate: useDomain ? d.rate : b.fpr, band:b, domain:d, basis: useDomain ? "domain" : "length"};
+  }
+  function batch(ratePct, n){
+    var r = ratePct/100;
+    var expected = n*r;
+    var any = 1 - Math.pow(1-r, n);
+    return {expected:expected, any:any, oneIn: r>0 ? 1/r : Infinity};
+  }
+  function scopeIssues(words, domainId, flags){
+    var out = [];
+    if (words<50) out.push("Under 50 words: below the shortest length Pangram publishes rates for, and independent testing found all detectors lose accuracy here.");
+    var d = domain(domainId);
+    if (d && d.outOfScope) out.push(d.name+" is highly formatted text, which Pangram lists as out of scope and less reliable.");
+    (flags||[]).forEach(function(f){ if (SCOPE[f]) out.push(SCOPE[f]+" is listed by Pangram as out of scope, where results are less reliable."); });
+    return out;
+  }
+  function fmtPct(p){ // p is percent
+    if (p===null || p===undefined) return "n/a";
+    if (p===0) return "0%";
+    if (p<0.01) return p.toFixed(4).replace(/0+$/,"")+"%";
+    if (p<1) return p.toFixed(3).replace(/0+$/,"").replace(/\.$/,"")+"%";
+    return p.toFixed(1).replace(/\.0$/,"")+"%";
+  }
+  function fmtOneIn(x){
+    if (!isFinite(x)) return "n/a";
+    var r = x>=1000 ? Math.round(x/100)*100 : Math.round(x);
+    return "1 in "+r.toLocaleString("en-US");
+  }
+  function fmtCount(x){
+    if (x===0) return "0";
+    if (x<0.01) return "< 0.01";
+    if (x<10) return x.toFixed(2).replace(/0$/,"");
+    return Math.round(x).toLocaleString("en-US");
+  }
+  function fmtProb(p){
+    var pc = p*100;
+    if (pc===0) return "0%";
+    if (pc<0.1) return "< 0.1%";
+    if (pc>99.9) return "> 99.9%";
+    return (pc<10 ? pc.toFixed(1) : pc.toFixed(0))+"%";
+  }
+  var LABELS = {
+    human:{pill:"Human", title:"Pangram reads this as human writing", body:"Light AI touches such as proofreading or copy editing usually keep the Human label. A Human label is not proof that no AI was used: Pangram leans human when it meets mixed text, and it publishes miss rates too.", cls:"human"},
+    assist:{pill:"AI-Assisted", title:"Human writing with substantial AI help", body:"Pangram gives this label when AI made substantial suggestions to wording or phrasing. Whether that breaks a rule depends on your policy: many allow AI help with editing.", cls:"assist"},
+    mixed:{pill:"Mixed", title:"Some sections human, some AI-generated", body:"Pangram uses Mixed when different parts were written by a person and by AI, for example AI expanding a human point into a full paragraph. Look at which highlighted sections were flagged, not only the overall label.", cls:"mixed"},
+    ai:{pill:"AI-Generated", title:"Pangram reads this as AI-generated", body:"Reserved for large AI rewrites or text generated with little human input. Pangram's own guidance is that this starts a conversation; it is not a verdict on its own.", cls:"ai"}
+  };
+  function steps(label, ctx, inScope){
+    var s = [];
+    if (!inScope) s.push(["Do not act on this result alone", "This text is outside the range where Pangram publishes error rates. Treat the label as weak evidence, or rescan a longer plain prose section of the same work."]);
+    if (label==="human") {
+      s.push(["No action needed on this result", "Nothing here calls for a follow-up. If you had other reasons for concern, rely on those, since a Human label does not rule out AI use."]);
+      return s;
+    }
+    if (label==="assist") s.push(["Check your policy before anything else", "AI-Assisted means AI helped with wording. If your rules allow AI for editing or polishing, there may be nothing to discuss."]);
+    if (label==="mixed") s.push(["Look at the flagged sections", "Open the result and see which passages were highlighted and at what confidence (High, Medium or Low). Focus any conversation on those parts."]);
+    if (ctx==="class") {
+      s.push(["Ask the student, with humility", "Pangram's CEO recommends first simply asking about AI use, openly and without accusation."]);
+      s.push(["Invite evidence of the writing process", "If the flag is wrong, a robust revision history in Google Docs or early drafts usually shows it."]);
+      s.push(["Have them talk through how they wrote it", "A student who wrote the work can usually discuss their process in detail."]);
+      s.push(["If they deny it without proof, extend trust", "Wrongly punishing a student is a serious harm. Ask them to keep a record of their process from now on."]);
+      s.push(["Escalate only on a pattern", "If an accurate detector keeps flagging the same student's work over time, that is the point to escalate."]);
+    } else if (ctx==="publish") {
+      s.push(["Ask the writer about their process first", "Adapted from Pangram's classroom guidance: open with a question, not an accusation, and say no decision has been made."]);
+      s.push(["Ask for drafts or version history", "Earlier drafts, notes or document history are the clearest evidence either way."]);
+      s.push(["Hold off on any public claim", "A detector score is probabilistic. Do not publish or share an accusation based on the score alone."]);
+      s.push(["Decide against your contributor policy", "Apply your written AI policy to what you learned, and keep a record of the result and the conversation."]);
+    } else {
+      s.push(["Weigh the confidence of flagged segments", "Each flagged window carries a High, Medium or Low confidence. Act more readily on High, and treat Low as a prompt to look closer."]);
+      s.push(["Look for a pattern across the account", "Adapted from Pangram's guidance: a single flag is weak; repeated flags on the same source are a stronger signal."]);
+      s.push(["Give the person a way to respond", "Before removing content or restricting an account, let them explain or appeal, and keep a record of the result."]);
+    }
+    return s;
+  }
+  function noteText(o){
+    var L = LABELS[o.label].pill;
+    var who = o.person || "there", work = o.work || "your work", me = o.me || "";
+    var t;
+    if (o.label==="human") {
+      t = "Hi "+who+",\n\nThanks for "+work+". I ran it through Pangram, an AI detection tool, and it came back as Human, so there is nothing to follow up on from that check.\n\nThanks again,\n"+me;
+    } else if (o.ctx==="class") {
+      t = "Hi "+who+",\n\nI ran "+work+" through Pangram, an AI detection tool, and it labelled the text "+L+". A detector result is a reason to talk, not a conclusion, and I have not made any decision.\n\nCould we meet for 10 minutes this week? Please bring anything that shows how you wrote it, such as your Google Docs version history or earlier drafts, and be ready to walk me through how you developed your main points.\n\nThanks,\n"+me;
+    } else if (o.ctx==="publish") {
+      t = "Hi "+who+",\n\nAs part of our standard review, we ran "+work+" through Pangram, an AI detection tool, and it labelled the text "+L+". Detector results can be wrong, and we have not drawn any conclusion.\n\nCould you tell us briefly how the piece was written, including any AI tools used for drafting or editing? Earlier drafts or document history would help us close this out quickly.\n\nThanks,\n"+me;
+    } else {
+      t = "Hi "+who+",\n\nOur review flagged "+work+" as possibly "+L+" using Pangram, an AI detection tool. Automated checks can be wrong, so no action has been taken yet.\n\nIf you wrote this yourself, reply with a short note on how it was created and we will review it again.\n\nThanks,\n"+me;
+    }
+    return t.replace(/\n$/,"");
+  }
+  function recordText(o){
+    var a = applicable(o.domain, o.words);
+    var lines = [];
+    lines.push("Pangram result record");
+    lines.push("Label: "+LABELS[o.label].pill);
+    lines.push("Text: "+o.words.toLocaleString("en-US")+" words, "+domain(o.domain).name);
+    if (a.rate===null) {
+      lines.push("Applicable false positive rate: none published (under 50 words)");
+    } else {
+      var b = batch(a.rate, o.docs);
+      lines.push("Applicable false positive rate: "+fmtPct(a.rate)+" ("+fmtOneIn(b.oneIn)+"), from the "+(a.basis==="domain" ? "kind of writing" : "word count")+" benchmark");
+      lines.push("At "+o.docs.toLocaleString("en-US")+" texts per term: about "+fmtCount(b.expected)+" human texts falsely flagged; "+fmtProb(b.any)+" chance of at least one");
+    }
+    var iss = scopeIssues(o.words, o.domain, o.flags);
+    lines.push("In scope for Pangram's published rates: "+(iss.length ? "No ("+iss.length+" issue"+(iss.length>1?"s":"")+")" : "Yes"));
+    lines.push("Next step: "+steps(o.label, o.ctx, !iss.length).map(function(x){return x[0];}).join("; "));
+    lines.push("Sources: pangram.com/blog/is-pangram-accurate (Oct 16, 2026); pangram.com/blog/what-happens-when-an-ai-detector-makes-a-mistake (May 15, 2025)");
+    return lines.join("\n");
+  }
+  return {DOMAINS:DOMAINS, BANDS:BANDS, domain:domain, band:band, applicable:applicable, batch:batch, ruleOfThree:ruleOfThree,
+    scopeIssues:scopeIssues, fmtPct:fmtPct, fmtOneIn:fmtOneIn, fmtCount:fmtCount, fmtProb:fmtProb, LABELS:LABELS,
+    steps:steps, noteText:noteText, recordText:recordText, validInt:validInt};
+})();
+if (typeof module!=="undefined") module.exports = PR;
+</script>
+
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  var sel = $("domain");
+  PR.DOMAINS.forEach(function(d){
+    var o = document.createElement("option");
+    o.value = d.id; o.textContent = d.name; if (d.id==="academic") o.selected = true;
+    sel.appendChild(o);
+  });
+  var tab = "msg";
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function radio(name){ var r = document.querySelector('input[name="'+name+'"]:checked'); return r ? r.value : null; }
+  function flags(){ return Array.prototype.map.call(document.querySelectorAll('input[name="scope"]:checked'), function(x){ return x.value; }); }
+  function setErr(el, errEl, msg){ el.setAttribute("aria-invalid", msg ? "true" : "false"); errEl.textContent = msg; }
+  function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text!==undefined) e.textContent = text; return e; }
+  function pulse(node){ if (reduce) return; node.classList.remove("fade"); void node.offsetWidth; node.classList.add("fade"); }
+
+  function state(){
+    var wErr = PR.validInt($("words").value, 1, 200000), dErr = PR.validInt($("docs").value, 1, 10000000);
+    setErr($("words"), $("wordsErr"), wErr); setErr($("docs"), $("docsErr"), dErr);
+    if (wErr || dErr) return null;
+    return {label:radio("label"), ctx:radio("ctx"), words:Number($("words").value), docs:Number($("docs").value),
+      domain:sel.value, flags:flags(), person:$("person").value.trim(), work:$("work").value.trim(), me:$("me").value.trim()};
+  }
+
+  function render(){
+    var o = state();
+    if (!o) return;
+    var L = PR.LABELS[o.label];
+    var pill = $("vPill"); pill.className = "pill "+L.cls; pill.textContent = L.pill;
+    $("vTitle").textContent = L.title; $("vBody").textContent = L.body;
+    $("vSrc").textContent = "Label meanings: Pangram, Is Pangram accurate? (Oct 16, 2026)";
+
+    var issues = PR.scopeIssues(o.words, o.domain, o.flags);
+    var sn = $("scopeNote"); sn.innerHTML = "";
+    var n = el("div", "note "+(issues.length ? "warn" : "ok"));
+    if (issues.length) {
+      n.appendChild(el("b", "", "Less reliable for this text"));
+      var ul = el("ul"); issues.forEach(function(t){ ul.appendChild(el("li", "", t)); }); n.appendChild(ul);
+    } else {
+      n.appendChild(el("b", "", "Within Pangram's tested range. "));
+      n.appendChild(document.createTextNode("Plain prose of "+o.words.toLocaleString("en-US")+" words, in a benchmarked kind of writing."));
+    }
+    sn.appendChild(n);
+
+    var a = PR.applicable(o.domain, o.words);
+    var rn = $("rateNote"); rn.innerHTML = "";
+    if (a.rate===null) {
+      $("sRate").textContent = "n/a"; $("sBasis").textContent = "no published rate under 50 words";
+      $("sExp").textContent = "n/a"; $("sExpSub").textContent = "";
+      $("sAny").textContent = "n/a"; $("sAnySub").textContent = "";
+      $("anyBar").style.width = "0";
+      rn.appendChild(el("div", "note stop", "Pangram publishes no error rate for texts under 50 words, so no estimate is shown. Scan a longer section of the same work if you can."));
+    } else {
+      var b = PR.batch(a.rate, o.docs);
+      $("sRate").textContent = PR.fmtPct(a.rate);
+      $("sBasis").textContent = PR.fmtOneIn(b.oneIn)+" | from "+(a.basis==="domain" ? a.domain.name.toLowerCase() : a.band.label);
+      $("sExp").textContent = PR.fmtCount(b.expected);
+      $("sExpSub").textContent = "if all "+o.docs.toLocaleString("en-US")+" texts were human";
+      $("sAny").textContent = PR.fmtProb(b.any);
+      $("sAnySub").textContent = "across "+o.docs.toLocaleString("en-US")+" texts";
+      $("anyBar").style.width = Math.max(b.any*100, b.any>0 ? 0.6 : 0).toFixed(2)+"%";
+      var msg;
+      if (b.any>=0.5) {
+        msg = el("div", "note warn", "At this volume a false flag somewhere is more likely than not, even with a low rate. Any single flag still needs the steps below.");
+      } else {
+        msg = el("div", "note info", "For one text, a false flag is about "+PR.fmtOneIn(b.oneIn)+". Across your whole volume the chance adds up, which is why a flag should start a conversation rather than end one.");
+      }
+      if (a.domain.rate===0) {
+        msg.appendChild(document.createTextNode(" Pangram saw 0 false positives in "+a.domain.n.toLocaleString("en-US")+" human texts of this kind, so the word count rate is used. Zero observed is not zero possible: with that sample the true rate is very likely under "+PR.fmtPct(PR.ruleOfThree(a.domain.n))+"."));
+      }
+      if (a.band && a.band.fnr!==undefined && o.label==="human") {
+        msg.appendChild(document.createTextNode(" For Human labels: Pangram's published miss rate for "+(a.band.extrapolated ? "250 to 499 word" : a.band.label.replace(" words"," word"))+" texts is "+PR.fmtPct(a.band.fnr)+" of AI texts."));
+      }
+      rn.appendChild(msg);
+    }
+
+    var st = $("steps"); st.innerHTML = "";
+    PR.steps(o.label, o.ctx, !issues.length).forEach(function(x){
+      var li = el("li"); li.appendChild(el("b", "", x[0])); li.appendChild(el("span", "", x[1])); st.appendChild(li);
+    });
+    $("stepsSrc").textContent = o.ctx==="class" || o.label==="human"
+      ? "Classroom steps: Max Spero, Pangram CEO, What happens when an AI detector makes a mistake? (May 15, 2025)"
+      : "Adapted from Pangram's classroom guidance (May 15, 2025) and API confidence levels; suggested, not Pangram policy.";
+
+    var tb = document.querySelector("#refTable tbody"); tb.innerHTML = "";
+    PR.DOMAINS.forEach(function(d){
+      var tr = el("tr", d.id===o.domain ? "hit" : "");
+      tr.appendChild(el("td", "", d.name));
+      tr.appendChild(el("td", "n", d.n.toLocaleString("en-US")));
+      tr.appendChild(el("td", "n", PR.fmtPct(d.rate)));
+      tr.appendChild(el("td", "n", d.rate>0 ? PR.fmtOneIn(100/d.rate) : "under "+PR.fmtPct(PR.ruleOfThree(d.n))));
+      tb.appendChild(tr);
+    });
+    PR.BANDS.forEach(function(bd){
+      var hit = a.band && a.band.min===bd.min || (a.band && a.band.extrapolated && bd.min===250);
+      var tr = el("tr", hit ? "hit" : "");
+      tr.appendChild(el("td", "", "Any kind, "+bd.label));
+      tr.appendChild(el("td", "n", "-"));
+      tr.appendChild(el("td", "n", PR.fmtPct(bd.fpr)));
+      tr.appendChild(el("td", "n", PR.fmtOneIn(100/bd.fpr)));
+      tb.appendChild(tr);
+    });
+
+    $("outText").textContent = tab==="msg" ? PR.noteText(o) : PR.recordText(o);
+    $("copyStatus").textContent = "";
+    pulse(document.querySelector(".stats"));
+  }
+
+  function setTab(t){
+    tab = t;
+    $("tabMsg").setAttribute("aria-selected", t==="msg"); $("tabRec").setAttribute("aria-selected", t==="rec");
+    render();
+  }
+  $("tabMsg").addEventListener("click", function(){ setTab("msg"); });
+  $("tabRec").addEventListener("click", function(){ setTab("rec"); });
+  document.querySelector(".tabs").addEventListener("keydown", function(e){
+    if (e.key==="ArrowRight" || e.key==="ArrowLeft") { var nt = tab==="msg" ? "rec" : "msg"; setTab(nt); $(nt==="msg" ? "tabMsg" : "tabRec").focus(); e.preventDefault(); }
+  });
+  $("copyBtn").addEventListener("click", function(){
+    var text = $("outText").textContent, s = $("copyStatus");
+    function done(){ s.textContent = "Copied"; setTimeout(function(){ s.textContent = ""; }, 2000); }
+    function fallback(){
+      var ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("readonly",""); ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); done(); } catch(e){ s.textContent = "Select the text and copy it manually"; }
+      document.body.removeChild(ta);
+    }
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+  });
+  $("form").addEventListener("input", render);
+  $("form").addEventListener("change", render);
+  $("form").addEventListener("submit", function(e){ e.preventDefault(); });
+  render();
+})();
+</script>
+</body>
+</html>
